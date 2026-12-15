@@ -1,0 +1,84 @@
+{
+  "name": "gods-eye-view-desktop",
+  "productName": "God's Eye View",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Windows desktop wrapper for God's Eye View: starts the local server and opens the app in its own window.",
+  "main": "main.cjs",
+  "license": "MIT",
+  "author": "Bilawal Sidhu",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node make-icon.mjs",
+    "dist": "node make-icon.mjs && electron-builder --win nsis",
+    "dist:dir": "node make-icon.mjs && electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ai.godseyeview.desktop",
+    "productName": "God's Eye View",
+    "executableName": "GodsEyeView",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asar": false,
+    "files": [
+      "main.cjs",
+      "start-server.mjs",
+      "loading.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "gev",
+        "filter": [
+          "**/*",
+          "!desktop/**",
+          "!.git/**",
+          "!.github/**",
+          "!.claude/**",
+          "!.agents/**",
+          "!.env",
+          "!.env.*",
+          "!**/.env",
+          "!**/.env.local",
+          "!.gev-cache/**",
+          "!.gev-logs/**",
+          "!pinokio/ENVIRONMENT",
+          "!pinokio/.installed",
+          "!dist/**",
+          "!qa-artifacts/**",
+          "!node_modules/**"
+        ]
+      },
+      {
+        "from": "../.env.example",
+        "to": "gev/.env.example"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "God's Eye View",
+      "artifactName": "GodsEyeView-Setup-${version}.exe"
+    },
+    "afterPack": "./after-pack.cjs"
+  },
+  "allowScripts": {
+    "electron@45.7.0": true
+  }
+}

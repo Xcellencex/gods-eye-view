@@ -1,0 +1,21 @@
+// electron-builder never copies node_modules through extraResources, so the
+// app's runtime dependencies are copied here. Vite needs real files on disk.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SKIP = new Set(['.vite', 'puppeteer', 'puppeteer-core', '@puppeteer', 'typescript', 'prettier', '.cache']);
+
+exports.default = async function afterPack(context) {
+  const source = path.resolve(__dirname, '..', 'node_modules');
+  const target = path.join(context.appOutDir, 'resources', 'gev', 'node_modules');
+  fs.cpSync(source, target, {
+    recursive: true,
+    filter: (src) => {
+      const rel = path.relative(source, src);
+      if (!rel) return true;
+      const top = rel.split(path.sep)[0];
+      return !SKIP.has(top);
+    },
+  });
+  console.log(`  • copied runtime node_modules to ${target}`);
+};
