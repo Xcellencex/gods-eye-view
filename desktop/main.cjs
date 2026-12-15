@@ -16,6 +16,9 @@ let serverUrl = null;
 let mainWindow = null;
 let quitting = false;
 
+// A separate profile (for testing next to a running copy).
+if (process.env.GEV_DESKTOP_PROFILE) app.setPath('userData', process.env.GEV_DESKTOP_PROFILE);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -87,6 +90,7 @@ function startServer(port, log) {
       const text = chunk.toString();
       log.write(text);
       tail = (tail + text).slice(-4000);
+      if (/server restarted/.test(text)) scheduleReload();
       const ready = text.match(/\[Desktop\] Ready at (http:\/\/127\.0\.0\.1:\d+\/)/);
       if (ready) resolve(ready[1]);
     };
@@ -102,6 +106,33 @@ function startServer(port, log) {
       }
     });
   });
+}
+
+// Saving a key makes Vite restart its server, sometimes twice in a row. A page
+// that reloads in the middle of that can stall on the bare logo, so reload once
+// the restarts have settled, and again if the globe has not appeared.
+let reloadTimer = null;
+function scheduleReload() {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {
+    if (mainWindow && serverUrl) mainWindow.webContents.reload();
+  }, 4000);
+}
+
+let watchdogTimer = null;
+let watchdogRetries = 0;
+function watchBoot() {
+  clearTimeout(watchdogTimer);
+  watchdogTimer = setTimeout(async () => {
+    if (!mainWindow || !sameOrigin(mainWindow.webContents.getURL())) return;
+    try {
+      const booted = await mainWindow.webContents.executeJavaScript(
+        "!!document.querySelector('canvas') && document.styleSheets.length > 0",
+      );
+      if (booted) { watchdogRetries = 0; return; }
+    } catch {}
+    if (watchdogRetries++ < 3) mainWindow.webContents.reload();
+  }, 25000);
 }
 
 function stopServer() {
@@ -140,6 +171,7 @@ async function boot() {
   mainWindow.maximize();
   mainWindow.loadFile(path.join(__dirname, 'loading.html'));
   mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.webContents.on('did-finish-load', watchBoot);
 
   // Voice control needs the microphone; everything stays on 127.0.0.1.
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
