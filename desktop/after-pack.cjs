@@ -19,7 +19,14 @@ exports.default = async function afterPack(context) {
       const rel = path.relative(source, src);
       if (!rel) return true;
       const top = rel.split(path.sep)[0];
-      return !SKIP.has(top);
+      if (SKIP.has(top)) return false;
+      // A link into a skipped package (.bin/puppeteer) would dangle, and
+      // macOS signing stops at a dangling link.
+      if (fs.lstatSync(src).isSymbolicLink()) {
+        const to = path.relative(source, path.resolve(path.dirname(src), fs.readlinkSync(src)));
+        return !SKIP.has(to.split(path.sep)[0]);
+      }
+      return true;
     },
   });
   // Tells the installed Mac app that its working copy is out of date.
