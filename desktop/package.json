@@ -3,7 +3,7 @@
   "productName": "God's Eye View",
   "version": "0.4.3",
   "private": true,
-  "description": "Windows desktop wrapper for God's Eye View: starts the local server and opens the app in its own window.",
+  "description": "Windows and macOS desktop wrapper for God's Eye View: starts the local server and opens the app in its own window.",
   "main": "main.cjs",
   "license": "MIT",
   "author": "Bilawal Sidhu",
@@ -11,7 +11,9 @@
     "start": "electron .",
     "icon": "node make-icon.mjs",
     "dist": "node make-icon.mjs && electron-builder --win nsis",
-    "dist:dir": "node make-icon.mjs && electron-builder --win dir"
+    "dist:dir": "node make-icon.mjs && electron-builder --win dir",
+    "dist:mac": "node make-icon.mjs && electron-builder --mac dmg",
+    "dist:mac:dir": "node make-icon.mjs && electron-builder --mac dir"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -28,6 +30,7 @@
     "asar": false,
     "files": [
       "main.cjs",
+      "mac-runtime.cjs",
       "start-server.mjs",
       "loading.html",
       "package.json"
@@ -75,6 +78,22 @@
       "createStartMenuShortcut": true,
       "shortcutName": "God's Eye View",
       "artifactName": "GodsEyeView-Setup-${version}.exe"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "artifactName": "GodsEyeView-${version}-mac-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Voice control listens through the microphone while you use it.",
+        "NSLocationUsageDescription": "Used to fly the globe to where you are, when you ask for it."
+      }
     },
     "afterPack": "./after-pack.cjs"
   },

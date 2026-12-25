@@ -1,12 +1,16 @@
 // God's Eye View desktop shell: starts the local Vite server (the whole app,
 // client plus API proxies) in Electron's bundled Node and shows it in a window.
-const { app, BrowserWindow, shell, session, dialog, Menu } = require('electron');
+const { app, BrowserWindow, shell, session, dialog, Menu, systemPreferences } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
+const { prepareRuntime } = require('./mac-runtime.cjs');
 
-const ROOT = app.isPackaged
+const IS_MAC = process.platform === 'darwin';
+// On macOS a packaged build runs from a copy in the user's profile (see
+// mac-runtime.cjs); boot() points ROOT at it.
+let ROOT = app.isPackaged
   ? path.join(process.resourcesPath, 'gev')
   : path.resolve(__dirname, '..');
 const START_SCRIPT = path.join(__dirname, 'start-server.mjs');
@@ -137,6 +141,10 @@ function watchBoot() {
 
 function stopServer() {
   if (!server || server.exitCode !== null) return;
+  if (process.platform !== 'win32') {
+    server.kill();
+    return;
+  }
   try {
     execFile('taskkill', ['/pid', String(server.pid), '/T', '/F'], { windowsHide: true });
   } catch {
@@ -152,10 +160,24 @@ function sameOrigin(url) {
   }
 }
 
+// macOS routes Cmd+C, Cmd+V, Cmd+Q and the rest through the menu bar, so
+// without a menu a key could not be pasted into Provider Settings.
+function setMenu() {
+  if (!IS_MAC) {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ]));
+}
+
 async function boot() {
-  Menu.setApplicationMenu(null);
+  setMenu();
   const log = logStream();
-  persistKeys();
 
   mainWindow = new BrowserWindow({
     width: 1600,
@@ -164,7 +186,7 @@ async function boot() {
     minHeight: 600,
     backgroundColor: '#05070b',
     title: "God's Eye View",
-    icon: path.join(__dirname, 'build', 'icon.ico'),
+    ...(IS_MAC ? {} : { icon: path.join(__dirname, 'build', 'icon.ico') }),
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -174,9 +196,15 @@ async function boot() {
   mainWindow.webContents.on('did-finish-load', watchBoot);
 
   // Voice control needs the microphone; everything stays on 127.0.0.1.
-  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+  session.defaultSession.setPermissionRequestHandler(async (wc, permission, callback, details) => {
     const allowed = ['media', 'fullscreen', 'clipboard-read', 'clipboard-sanitized-write', 'notifications', 'geolocation', 'pointerLock'];
-    callback(sameOrigin(details.requestingUrl || wc.getURL()) && allowed.includes(permission));
+    const ok = sameOrigin(details.requestingUrl || wc.getURL()) && allowed.includes(permission);
+    // macOS asks the person once before any app may use the microphone.
+    if (ok && IS_MAC && permission === 'media' && details.mediaTypes?.includes('audio')) {
+      callback(await systemPreferences.askForMediaAccess('microphone').catch(() => false));
+      return;
+    }
+    callback(ok);
   });
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => sameOrigin(origin));
 
@@ -199,6 +227,13 @@ async function boot() {
   });
 
   try {
+    if (IS_MAC && app.isPackaged) {
+      ROOT = await prepareRuntime({
+        bundled: ROOT,
+        userData: app.getPath('userData'),
+      });
+    }
+    persistKeys();
     const port = await freePort(4173);
     serverUrl = await startServer(port, log);
     if (mainWindow) mainWindow.loadURL(serverUrl);

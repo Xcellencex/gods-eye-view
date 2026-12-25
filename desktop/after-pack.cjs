@@ -7,9 +7,14 @@ const SKIP = new Set(['.vite', 'puppeteer', 'puppeteer-core', '@puppeteer', 'typ
 
 exports.default = async function afterPack(context) {
   const source = path.resolve(__dirname, '..', 'node_modules');
-  const target = path.join(context.appOutDir, 'resources', 'gev', 'node_modules');
+  const isMac = context.electronPlatformName === 'darwin';
+  const resources = isMac
+    ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+    : path.join(context.appOutDir, 'resources');
+  const target = path.join(resources, 'gev', 'node_modules');
   fs.cpSync(source, target, {
     recursive: true,
+    verbatimSymlinks: true,
     filter: (src) => {
       const rel = path.relative(source, src);
       if (!rel) return true;
@@ -17,5 +22,12 @@ exports.default = async function afterPack(context) {
       return !SKIP.has(top);
     },
   });
+  // Tells the installed Mac app that its working copy is out of date.
+  if (isMac) {
+    fs.writeFileSync(
+      path.join(resources, 'gev', '.desktop-build'),
+      `${context.packager.appInfo.version} ${new Date().toISOString()}\n`,
+    );
+  }
   console.log(`  • copied runtime node_modules to ${target}`);
 };

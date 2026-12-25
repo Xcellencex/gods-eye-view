@@ -1,4 +1,5 @@
-// Packs public/icons/icon-512.png into build/icon.ico (PNG-compressed entries).
+// Packs public/icons/icon-512.png into build/icon.ico (PNG-compressed entries)
+// and build/icon-mac.png (electron-builder turns that one into an .icns).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -32,3 +33,21 @@ images.forEach((img, i) => {
 mkdirSync(path.join(here, 'build'), { recursive: true });
 writeFileSync(path.join(here, 'build', 'icon.ico'), Buffer.concat([header, ...entries, ...images]));
 console.log('build/icon.ico written');
+
+// macOS icons are a rounded square on a transparent canvas, with a margin.
+const canvas = 1024;
+const tile = 824;
+const mask = Buffer.from(
+  `<svg width="${tile}" height="${tile}"><rect width="${tile}" height="${tile}" rx="185" ry="185"/></svg>`,
+);
+const art = await sharp(source)
+  .resize(tile, tile)
+  .ensureAlpha()
+  .composite([{ input: mask, blend: 'dest-in' }])
+  .png()
+  .toBuffer();
+await sharp({ create: { width: canvas, height: canvas, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+  .composite([{ input: art, gravity: 'centre' }])
+  .png()
+  .toFile(path.join(here, 'build', 'icon-mac.png'));
+console.log('build/icon-mac.png written');
